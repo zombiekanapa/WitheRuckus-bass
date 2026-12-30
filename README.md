@@ -1,6 +1,6 @@
 brough to you by
 
-HTTPS://ZOMBIEKANAPA.BANDCAMP.COM
+ZOMBIEKANAPA.BANDCAMP.COM
 
 ## WITHERUCKUS ##
 
@@ -14,7 +14,7 @@ by Gemini & zombie
 
 more DSP tools incoming, stay tuned!
 
-(https://linktr.ee/zombiekanapa)
+"https://linktr.ee/zombiekanapa"
 
 ____________________________________
 
