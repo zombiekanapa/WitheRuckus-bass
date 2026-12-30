@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WITHERUCKUS // DUAL LFO NEURO BASS SYNTH</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap');
+        :root { color-scheme: dark; }
+        * { box-sizing: border-box; text-transform: uppercase; font-family: 'Inter', sans-serif; }
+        body { background: #000; color: #fff; margin: 0; padding: 12px; overflow-x: hidden; }
+        .dsp-panel { position: relative; border: 1px solid #fff; background: #000; padding: 14px; border-radius: 6px; }
+        .barbwire-svg { position: absolute; top: -6px; left: 0; width: 100%; height: 12px; pointer-events: none; overflow: visible; }
+        .label-micro { font-size: 10px; font-weight: 700; letter-spacing: 0.1em; color: #d4d4d4; }
+        .val-micro { font-size: 10px; font-weight: 900; color: #fff; }
+        .btn-brutal {
+            border: 1px solid #fff; background: #000; color: #fff; font-weight: 800;
+            font-size: 10px; padding: 4px 8px; border-radius: 4px; cursor: pointer;
+            transition: background 0.12s, color 0.12s; letter-spacing: 0.08em;
+        }
+        .btn-brutal:hover, .btn-brutal.active { background: #fff; color: #000; }
+        input[type="range"] {
+            -webkit-appearance: none; appearance: none; width: 100%; height: 4px;
+            background: #262626; border: 1px solid #fff; border-radius: 2px; outline: none; margin-top: 4px;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none; appearance: none; width: 12px; height: 12px;
+            background: #fff; border: 1px solid #000; border-radius: 2px; cursor: pointer;
+        }
+        .knob-container { display: flex; flex-direction: column; align-items: center; user-select: none; cursor: ns-resize; }
+        .knob-dial {
+            position: relative; width: 38px; height: 38px; border: 2px solid #fff;
+            border-radius: 50%; background: #000; display: flex; align-items: center; justify-content: center;
+        }
+        .knob-indicator {
+            position: absolute; top: 3px; width: 2px; height: 12px; background: #fff;
+            transform-origin: center 16px; border-radius: 1px;
+        }
+        canvas#scope { width: 100%; height: 110px; display: block; background: #000; border: 1px solid #fff; border-radius: 4px; }
+        .piano-roll { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 2px; user-select: none; touch-action: none; }
+        .piano-key {
+            border: 1px solid #fff; background: #000; color: #fff; font-size: 9px; font-weight: 800;
+            padding: 12px 2px; border-radius: 3px; cursor: pointer; text-align: center;
+        }
+        .piano-key.black { background: #141414; border-color: #a3a3a3; color: #e5e5e5; }
+        .piano-key.active { background: #fff; color: #000; }
+    </style>
+</head>
+<body class="max-w-7xl mx-auto space-y-5">
+    <!-- HEADER -->
+    <header class="dsp-panel flex flex-wrap items-center justify-between gap-3">
+        <svg class="barbwire-svg" data-barbwire="top"></svg>
+        <div>
+            <h1 class="text-2xl sm:text-3xl font-black tracking-[0.25em]">WITHERUCKUS</h1>
+            <p class="label-micro text-neutral-400">2-LFO NEURO BASS LOOP SYNTH // -3.0 DB LOCKED LIMITER</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+            <div class="flex items-center gap-2 border border-white px-3 py-1 rounded">
+                <span class="label-micro">BPM</span>
+                <input type="number" id="bpm-input" value="174" min="80" max="200" class="w-12 bg-black text-white font-bold text-sm text-center outline-none">
+            </div>
+            <div class="flex items-center gap-2 border border-white px-3 py-1 rounded">
+                <span class="label-micro">MASTER NOTE</span>
+                <select id="base-note" class="bg-black text-white font-bold text-xs outline-none cursor-pointer">
+                    <option value="36.71">D1</option>
+                    <option value="38.89">D#1</option>
+                    <option value="41.20" selected>E1</option>
+                    <option value="43.65">F1</option>
+                    <option value="46.25">F#1</option>
+                    <option value="49.00">G1</option>
+                    <option value="51.91">G#1</option>
+                    <option value="55.00">A1</option>
+                </select>
+            </div>
+            <button id="btn-play" class="btn-brutal px-6 py-2 text-sm border-2">► PLAY [SPACE]</button>
+        </div>
+    </header>
+
+    <!-- OSCILLOSCOPE -->
+    <section class="dsp-panel">
+        <svg class="barbwire-svg" data-barbwire="top"></svg>
+        <div class="flex justify-between items-center mb-2">
+            <span class="label-micro">MASTER PCM OSCILLOSCOPE</span>
+            <span class="label-micro" id="engine-status">IDLE // 50MS ZERO-CROSS FADE READY</span>
+        </div>
+        <canvas id="scope"></canvas>
+    </section>
+
+    <!-- MIDI PIANO ROLL & USB-MIDI CONTROLLER -->
+    <section class="dsp-panel space-y-3">
+        <svg class="barbwire-svg" data-barbwire="top"></svg>
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white pb-2">
+            <div class="flex items-center gap-3">
+                <h2 class="text-sm font-bold tracking-[0.2em]">MIDI PIANO ROLL // USB-MIDI</h2>
+                <span class="label-micro text-neutral-400" id="midi-status">MIDI: DISCONNECTED</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <select id="midi-device-select" class="bg-black text-white border border-white font-bold text-[10px] px-2 py-1 rounded outline-none cursor-pointer">
+                    <option value="">USB-MIDI: AUTO</option>
+                </select>
+                <button id="btn-midi-connect" class="btn-brutal">CONNECT MIDI</button>
+                <button id="btn-midi-panic" class="btn-brutal">ALL NOTES OFF</button>
+            </div>
+        </div>
+        <div class="piano-roll" id="midi-pianoroll"></div>
+    </section>
+
+    <!-- DUAL LFO ENGINES -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5" id="lfo-engines-container"></div>
+
+    <!-- LFO 03 BASS RANDOMIZER ENGINE -->
+    <section class="dsp-panel space-y-3">
+        <svg class="barbwire-svg" data-barbwire="top"></svg>
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white pb-2">
+            <div class="flex items-center gap-3">
+                <h2 class="text-sm font-bold tracking-[0.2em]">LFO ENGINE 03 [BASS RANDOMIZER]</h2>
+                <span class="label-micro text-neutral-400">CUSTOM LOW-END OPTIMIZER</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <button id="btn-lfo3-toggle" class="btn-brutal">LFO3: OFF</button>
+                <button id="btn-lfo3-rand" class="btn-brutal">RANDOMIZE</button>
+                <button id="btn-lfo3-reset" class="btn-brutal">RESET</button>
+            </div>
+        </div>
+        <div class="grid grid-cols-4 sm:grid-cols-8 gap-2 text-center">
+            <div class="knob-container" data-lfo3-knob="dryWet" data-min="0" data-max="100" data-step="1">
+                <div class="knob-dial"><div class="knob-indicator" style="transform: rotate(54deg)"></div></div>
+                <span class="label-micro mt-1 text-[9px]">DRY/WET</span>
+                <span id="val-lfo3-dryWet" class="val-micro text-[9px]">70%</span>
+            </div>
+            <div class="knob-container" data-lfo3-knob="volume" data-min="0" data-max="100" data-step="1">
+                <div class="knob-dial"><div class="knob-indicator" style="transform: rotate(54deg)"></div></div>
+                <span class="label-micro mt-1 text-[9px]">VOL</span>
+                <span id="val-lfo3-volume" class="val-micro text-[9px]">70%</span>
+            </div>
+            <div class="knob-container" data-lfo3-knob="freq" data-min="0.2" data-max="16" data-step="0.1">
+                <div class="knob-dial"><div class="knob-indicator" style="transform: rotate(-81deg)"></div></div>
+                <span class="label-micro mt-1 text-[9px]">LFO FREQ</span>
+                <span id="val-lfo3-freq" class="val-micro text-[9px]">3.4 HZ</span>
+            </div>
+            <div class="knob-container" data-lfo3-knob="modFreq" data-min="0" data-max="300" data-step="1">
+                <div class="knob-dial"><div class="knob-indicator" style="transform: rotate(-54deg)"></div></div>
+                <span class="label-micro mt-1 text-[9px]">MOD (FM)</span>
+                <span id="val-lfo3-modFreq" class="val-micro text-[9px]">90 HZ</span>
+            </div>
+            <div class="knob-container" data-lfo3-knob="cutoff" data-min="80" data-max="4000" data-step="10">
+                <div class="knob-dial"><div class="knob-indicator" style="transform: rotate(-92deg)"></div></div>
+                <span class="label-micro mt-1 text-[9px]">CUTOFF</span>
+                <span id="val-lfo3-cutoff" class="val-micro text-[9px]">700 HZ</span>
+            </div>
+            <div class="knob-container" data-lfo3-knob="subBoost" data-min="0" data-max="100" data-step="1">
+                <div class="knob-dial"><div class="knob-indicator" style="transform: rotate(0deg)"></div></div>
+                <span class="label-micro mt-1 text-[9px]">SUB BOOST</span>
+                <span id="val-lfo3-subBoost" class="val-micro text-[9px]">50%</span>
+            </div>
+            <div class="knob-container" data-lfo3-knob="drive" data-min="0" data-max="100" data-step="1">
+                <div class="knob-dial"><div class="knob-indicator" style="transform: rotate(-40deg)"></div></div>
+                <span class="label-micro mt-1 text-[9px]">DRIVE</span>
+                <span id="val-lfo3-drive" class="val-micro text-[9px]">35%</span>
+            </div>
+            <div class="knob-container" data-lfo3-knob="bassOpt" data-min="0" data-max="100" data-step="1">
+                <div class="knob-dial"><div class="knob-indicator" style="transform: rotate(27deg)"></div></div>
+                <span class="label-micro mt-1 text-[9px]">BASS OPT</span>
+                <span id="val-lfo3-bassOpt" class="val-micro text-[9px]">60%</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- MASTERING & OUTPUT SECTION -->
+    <section class="dsp-panel">
+        <svg class="barbwire-svg" data-barbwire="top"></svg>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <!-- 3-BAND EQ -->
+            <div class="space-y-3 border border-neutral-800 p-3 rounded">
+                <h3 class="text-xs font-bold tracking-[0.2em] border-b border-white pb-1">3-BAND EQ</h3>
+                <div>
+                    <div class="flex justify-between label-micro"><span>LOW (120 HZ)</span><span id="val-eq-low" class="val-micro">0.0 DB</span></div>
+                    <input type="range" id="eq-low" min="-12" max="12" step="0.5" value="0">
+                </div>
+                <div>
+                    <div class="flex justify-between label-micro"><span>MID (850 HZ)</span><span id="val-eq-mid" class="val-micro">0.0 DB</span></div>
+                    <input type="range" id="eq-mid" min="-12" max="12" step="0.5" value="0">
+                </div>
+                <div>
+                    <div class="flex justify-between label-micro"><span>HIGH (4.2 KHZ)</span><span id="val-eq-high" class="val-micro">0.0 DB</span></div>
+                    <input type="range" id="eq-high" min="-12" max="12" step="0.5" value="0">
+                </div>
+            </div>
+
+            <!-- MID-SIDE STEREO & LIMITER -->
+            <div class="space-y-3 border border-neutral-800 p-3 rounded">
+                <h3 class="text-xs font-bold tracking-[0.2em] border-b border-white pb-1">OUTPUT & M/S STEREO</h3>
+                <div class="flex gap-2">
+                    <button id="btn-mono" class="btn-brutal flex-1">MONO</button>
+                    <button id="btn-stereo" class="btn-brutal flex-1 active">STEREO (M/S)</button>
+                </div>
+                <div>
+                    <div class="flex justify-between label-micro"><span>M/S WIDTH (>250 HZ)</span><span id="val-ms-width" class="val-micro">60%</span></div>
+                    <input type="range" id="ms-width" min="0" max="100" step="1" value="60">
+                </div>
+                <div class="border border-white p-2 text-center rounded">
+                    <span class="label-micro">BRICKWALL LIMITER: LOCKED AT -3.0 DB</span>
+                </div>
+            </div>
+
+            <!-- MASTER FX KNOBS -->
+            <div class="border border-neutral-800 p-3 rounded">
+                <h3 class="text-xs font-bold tracking-[0.2em] border-b border-white pb-1 mb-3">MASTER FX & MACROS</h3>
+                <div class="grid grid-cols-3 gap-y-3 gap-x-2 text-center">
+                    <div class="knob-container" data-master-knob="robotWet">
+                        <div class="knob-dial"><div class="knob-indicator" style="transform: rotate(-135deg)"></div></div>
+                        <span class="label-micro mt-1">ROBOT</span>
+                        <span class="val-micro" id="val-master-robotWet">0%</span>
+                    </div>
+                    <div class="knob-container" data-master-knob="granularWet">
+                        <div class="knob-dial"><div class="knob-indicator" style="transform: rotate(-135deg)"></div></div>
+                        <span class="label-micro mt-1">GRANULAR</span>
+                        <span class="val-micro" id="val-master-granularWet">0%</span>
+                    </div>
+                    <div class="knob-container" data-master-knob="oddHarm">
+                        <div class="knob-dial"><div class="knob-indicator" style="transform: rotate(-135deg)"></div></div>
+                        <span class="label-micro mt-1">ODD HARM</span>
+                        <span class="val-micro" id="val-master-oddHarm">0%</span>
+                    </div>
+                    <div class="knob-container" data-master-knob="mutation">
+                        <div class="knob-dial"><div class="knob-indicator" style="transform: rotate(-135deg)"></div></div>
+                        <span class="label-micro mt-1">MUTATION</span>
+                        <span class="val-micro" id="val-master-mutation">0%</span>
+                    </div>
+                    <div class="knob-container" data-master-knob="macroGrind">
+                        <div class="knob-dial"><div class="knob-indicator" style="transform: rotate(-135deg)"></div></div>
+                        <span class="label-micro mt-1">GRIND</span>
+                        <span class="val-micro" id="val-master-macroGrind">0%</span>
+                    </div>
+                    <div class="knob-container" data-master-knob="macroPunch">
+                        <div class="knob-dial"><div class="knob-indicator" style="transform: rotate(-135deg)"></div></div>
+                        <span class="label-micro mt-1">SUB PUNCH</span>
+                        <span class="val-micro" id="val-master-macroPunch">50%</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- AI MASTERING, REVERB & EXPORT CONSOLE -->
+        <div class="border-t border-white mt-5 pt-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2">
+                    <button id="btn-ai-glue" class="btn-brutal">AI GLUE: OFF</button>
+                    <button id="btn-ai-reverb" class="btn-brutal">HIGH REVERB (10%): OFF</button>
+                    <button id="btn-ai-optimize" class="btn-brutal">AI OPTIMIZER</button>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <select id="export-length" class="bg-black text-white border border-white font-bold text-xs px-2 py-1 rounded outline-none cursor-pointer">
+                        <option value="1">LOOP: 1 BAR</option>
+                        <option value="2" selected>LOOP: 2 BARS</option>
+                        <option value="4">LOOP: 4 BARS</option>
+                        <option value="oneshot">BASS ONESHOT</option>
+                    </select>
+                    <button id="btn-save-audio" class="btn-brutal">SAVE AUDIO [WAV]</button>
+                    <button id="btn-save-preset" class="btn-brutal">SAVE PRESET</button>
+                    <button id="btn-load-preset" class="btn-brutal">LOAD PRESET</button>
+                    <input type="file" id="preset-file-input" accept=".json" class="hidden">
+                </div>
+            </div>
+            <p class="label-micro text-neutral-400 mt-2" id="ai-console-log">SYSTEM READY // PRESS PLAY OR SPACEBAR TO ENGAGE DSP</p>
+        </div>
+    </section>
+
+    <script>
+        let audioCtx = null, masterBus = null, isPlaying = false, isStereo = true;
+        let aiGlueEnabled = false, highReverbEnabled = false, aiLfo3Enabled = false;
+        let eqLow = null, eqMid = null, eqHigh = null, aiGlueComp = null;
+        let msLowSplit = null, msHighSplit = null, msSideGain = null, msMerger = null;
+        let limiterNode = null, fadeEnvNode = null, analyser = null;
+        let masterRobotWetGain = null, masterGranularWetGain = null, oddHarmWetGain = null;
+        let mutationRingMod = null, mutationLfo = null, mutationWetGain = null, mutationTimer = null;
+        let highReverbHPF = null, highReverbNode = null, highReverbWetGain = null, reverbModTimer = null;
+        let lfo3Osc = null, lfo3SubOsc = null, lfo3SubGain = null, lfo3Mod = null, lfo3ModGain = null;
+        let lfo3Shaper = null, lfo3Filter = null, lfo3BassOptLow = null, lfo3BassOptMid = null, lfo3OutGain = null;
+        let activeEngines = [], scopeRAF = null;
+        let midiAccess = null, midiActiveNotes = new Set(), midiNoteOverrideHz = null;
+
+        const masterParams = { granularWet: 0, robotWet: 0, oddHarm: 0, mutation: 0, macroGrind: 0, macroPunch: 0.5 };
+        const lfo3Params = { dryWet: 0.70, volume: 0.70, freq: 3.4, modFreq: 90, cutoff: 700, subBoost: 50, drive: 35, bassOpt: 60 };
+
+        const engineParams = [
+            {
+                id: 1, name: 'LFO ENGINE 01', wave: 'sine', dryWet: 0.9, volume: 0.85, noteOffset: 0,
+                freq: 2.9, loopType: 'classic', modFreq: 42, octave: 0, semitone: 0, pitchShift: 0,
+                robotWet: 0, distortion: 45, overdrive: 30, addSub: 75, addHarmonics: 55,
+                flanger: 25, phaser: 20, filterType: 'lowpass', filterWet: 0.85, filterCutoff: 650
+            },
+            {
+                id: 2, name: 'LFO ENGINE 02', wave: 'square', dryWet: 0.75, volume: 0.80, noteOffset: 0,
+                freq: 5.8, loopType: 'pingpong', modFreq: 110, octave: 0, semitone: 0, pitchShift: 0,
+                robotWet: 0, distortion: 60, overdrive: 50, addSub: 40, addHarmonics: 80,
+                flanger: 40, phaser: 35, filterType: 'highpass', filterWet: 0.5, filterCutoff: 1200
+            }
+        ];
+
+        function logConsole(msg) {
+            const el = document.getElementById('ai-console-log');
+            if (el) el.textContent = msg;
+        }
+
+        function safeTarget(audioParam, value, now, timeConstant = 0.03) {
+            if (!audioParam || !Number.isFinite(value) || !Number.isFinite(now)) return;
+            audioParam.setTargetAtTime(value, now, timeConstant);
+        }
+
+        function generateBarbwire() {
+            document.querySelectorAll('svg[data-barbwire]').forEach(svg => {
+                const w = svg.parentElement ? svg.parentElement.clientWidth : 600;
+                if (!w) return;
+                svg.setAttribute('viewBox', `0 0 ${w} 12`);
+                let d = 'M 0 6 ';
+                for (let x = 16; x < w - 16; x += 28) {
+                    if (Math.random() > 0.35) {
+                        const spike = Math.random() > 0.5 ? 1 : 11;
+                        d += `L ${x - 6} 6 L ${x} ${spike} L ${x + 6} 6 `;
+                    }
+                }
+                d += `L ${w} 6`;
+                svg.innerHTML = `<path d="${d}" fill="none" stroke="#ffffff" stroke-width="1"/>`;
+            });
+        }
+
+        function makeDistortionCurve(amount) {
+            const k = amount * 2.5, n = 256, curve = new Float32Array(n);
+            for (let i = 0; i < n; ++i) {
+                const x = (i * 2) / n - 1;
+                curve[i] = k === 0 ? x : ((3 + k) * x * 20 * (Math.PI / 180)) / (Math.PI + k * Math.abs(x));
+            }
+            return curve;
+        }
+
+        function formatParamVal(param, val) {
+            if (param === 'freq' || param === 'modFreq' || param === 'filterCutoff') return `${val} HZ`;
+            if (param === 'octave') return `${val > 0 ? '+' : ''}${val} OCT`;
+            if (param === 'semitone') return `${val > 0 ? '+' : ''}${val} ST`;
+            if (param === 'pitchShift') return `${val > 0 ? '+' : ''}${val} CT`;
+            return `${Math.round(val)}%`;
+        }
+
+        function buildEngineUI() {
+            const container = document.getElementById('lfo-engines-container');
+            container.innerHTML = '';
+            engineParams.forEach((p, idx) => {
+                const panel = document.createElement('section');
+                panel.className = 'dsp-panel space-y-3';
+                const knobs = [
+                    ['volume', 'VOL', 0, 100, 1, Math.round((p.volume ?? 0.85) * 100)],
+                    ['freq', 'LFO FREQ', 0.2, 20, 0.1, p.freq],
+                    ['modFreq', 'MOD (FM)', 0, 300, 1, p.modFreq],
+                    ['octave', 'OCTAVE', -2, 2, 1, p.octave],
+                    ['semitone', 'SEMITONE', -12, 12, 1, p.semitone],
+                    ['pitchShift', 'FINE CT', -100, 100, 1, p.pitchShift],
+                    ['robotWet', 'ROBOT', 0, 100, 1, Math.round(p.robotWet * 100)],
+                    ['filterCutoff', 'CUTOFF', 80, 6000, 10, p.filterCutoff],
+                    ['addSub', 'SUB', 0, 100, 1, p.addSub],
+                    ['addHarmonics', 'HARM', 0, 100, 1, p.addHarmonics],
+                    ['distortion', 'DIST', 0, 100, 1, p.distortion],
+                    ['overdrive', 'DRIVE', 0, 100, 1, p.overdrive],
+                    ['flanger', 'FLANG', 0, 100, 1, p.flanger],
+                    ['phaser', 'PHASE', 0, 100, 1, p.phaser]
+                ];
+                panel.innerHTML = `
+                    <svg class="barbwire-svg" data-barbwire="top"></svg>
+                    <div class="flex flex-wrap items-center justify-between border-b border-white pb-2 gap-2">
+                        <h2 class="text-sm font-bold tracking-[0.2em]">${p.name}</h2>
+                        <select class="bg-black text-white border border-white font-bold text-[10px] px-1 py-0.5 rounded outline-none cursor-pointer" data-eng-note="${idx}">
+                            <option value="0" ${p.noteOffset===0?'selected':''}>NOTE: ROOT</option>
+                            <option value="3" ${p.noteOffset===3?'selected':''}>+3 MIN3</option>
+                            <option value="5" ${p.noteOffset===5?'selected':''}>+5 4TH</option>
+                            <option value="7" ${p.noteOffset===7?'selected':''}>+7 5TH</option>
+                            <option value="12" ${p.noteOffset===12?'selected':''}>+12 OCT</option>
+                            <option value="-12" ${p.noteOffset===-12?'selected':''}>-12 OCT</option>
+                        </select>
+                        <div class="flex gap-1">
+                            <button class="btn-brutal ${p.wave==='sine'?'active':''}" data-eng="${idx}" data-param="wave" data-val="sine">SIN</button>
+                            <button class="btn-brutal ${p.wave==='square'?'active':''}" data-eng="${idx}" data-param="wave" data-val="square">SQR</button>
+                            <button class="btn-brutal ${p.wave==='triangle'?'active':''}" data-eng="${idx}" data-param="wave" data-val="triangle">TRI</button>
+                        </div>
+                        <div class="flex gap-1">
+                            <button class="btn-brutal ${p.loopType==='classic'?'active':''}" data-eng="${idx}" data-param="loopType" data-val="classic">CLASSIC</button>
+                            <button class="btn-brutal ${p.loopType==='pingpong'?'active':''}" data-eng="${idx}" data-param="loopType" data-val="pingpong">PING-PONG</button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-4 sm:grid-cols-7 gap-2 text-center">
+                        ${knobs.map(([key, label, min, max, step, val]) => {
+                            const norm = Math.max(0, Math.min(1, (val - min) / (max - min)));
+                            const deg = -135 + norm * 270;
+                            return `
+                                <div class="flex flex-col items-center">
+                                    <div class="knob-container" data-eng-knob="${idx}" data-param="${key}" data-min="${min}" data-max="${max}" data-step="${step}">
+                                        <div class="knob-dial"><div class="knob-indicator" style="transform: rotate(${deg}deg)"></div></div>
+                                        <span class="label-micro mt-1 text-[9px]">${label}</span>
+                                        <span id="val-${idx}-${key}" class="val-micro text-[9px]">${formatParamVal(key, val)}</span>
+                                    </div>
+                                    <div class="flex gap-1 mt-0.5">
+                                        <button class="btn-brutal px-1 py-0 text-[8px]" data-action="reset" data-eng="${idx}" data-param="${key}">0</button>
+                                        <button class="btn-brutal px-1 py-0 text-[8px]" data-action="rand" data-eng="${idx}" data-param="${key}">R</button>
+                                    </div>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                    <div class="flex items-center justify-between border-t border-neutral-800 pt-2">
+                        <div class="flex gap-1">
+                            <button class="btn-brutal ${p.filterType==='lowpass'?'active':''}" data-eng="${idx}" data-param="filterType" data-val="lowpass">LPF</button>
+                            <button class="btn-brutal ${p.filterType==='highpass'?'active':''}" data-eng="${idx}" data-param="filterType" data-val="highpass">HPF</button>
+                        </div>
+                        <div class="flex items-center gap-3 w-1/2">
+                            <span class="label-micro">WET</span>
+                            <input type="range" min="0" max="100" step="1" value="${Math.round(p.dryWet*100)}" data-eng="${idx}" data-param="dryWet">
+                            <span id="val-${idx}-dryWet" class="val-micro w-8 text-right">${Math.round(p.dryWet*100)}%</span>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(panel);
+            });
+            bindEngineEvents();
+            generateBarbwire();
+        }
+
+        function bindEngineEvents() {
+            document.querySelectorAll('select[data-eng-note]').forEach(sel => {
+                sel.addEventListener('change', () => {
+                    const idx = parseInt(sel.dataset.engNote, 10);
+                    engineParams[idx].noteOffset = parseInt(sel.value, 10);
+                    if (isPlaying) updateEngineDSP(idx);
+                });
+            });
+
+            document.querySelectorAll('.knob-container[data-eng-knob]').forEach(el => {
+                let dragging = false, startY = 0, startNorm = 0;
+                const idx = parseInt(el.dataset.engKnob, 10);
+                const param = el.dataset.param;
+                const min = parseFloat(el.dataset.min), max = parseFloat(el.dataset.max), step = parseFloat(el.dataset.step);
+                const applyVal = (raw) => {
+                    const snapped = Math.max(min, Math.min(max, Math.round(raw / step) * step));
+                    const finalVal = Number(snapped.toFixed(2));
+                    engineParams[idx][param] = (param === 'robotWet' || param === 'volume') ? finalVal / 100 : finalVal;
+                    const norm = (finalVal - min) / (max - min);
+                    el.querySelector('.knob-indicator').style.transform = `rotate(${-135 + norm * 270}deg)`;
+                    const lbl = document.getElementById(`val-${idx}-${param}`);
+                    if (lbl) lbl.textContent = formatParamVal(param, finalVal);
+                    if (isPlaying) updateEngineDSP(idx);
+                };
+                el._applyVal = applyVal;
+                el.addEventListener('pointerdown', (e) => {
+                    dragging = true; startY = e.clientY;
+                    const cur = (param === 'robotWet' || param === 'volume') ? (engineParams[idx][param] * 100) : engineParams[idx][param];
+                    startNorm = Math.max(0, Math.min(1, (cur - min) / (max - min)));
+                    el.setPointerCapture(e.pointerId);
+                });
+                el.addEventListener('pointermove', (e) => {
+                    if (!dragging) return;
+                    const norm = Math.max(0, Math.min(1, startNorm + (startY - e.clientY) / 110));
+                    applyVal(min + norm * (max - min));
+                });
+                el.addEventListener('pointerup', () => dragging = false);
+            });
+
+            document.querySelectorAll('button[data-action]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const idx = parseInt(btn.dataset.eng, 10);
+                    const param = btn.dataset.param;
+                    const knob = document.querySelector(`.knob-container[data-eng-knob="${idx}"][data-param="${param}"]`);
+                    if (!knob || !knob._applyVal) return;
+                    const min = parseFloat(knob.dataset.min), max = parseFloat(knob.dataset.max), step = parseFloat(knob.dataset.step);
+                    const val = btn.dataset.action === 'reset'
+                        ? (param === 'volume' ? 85 : ((param === 'freq' || param === 'filterCutoff') ? min : 0))
+                        : min + Math.floor(Math.random() * (Math.round((max - min) / step) + 1)) * step;
+                    knob._applyVal(val);
+                });
+            });
+
+            document.querySelectorAll('button[data-eng][data-val]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const idx = parseInt(btn.dataset.eng, 10);
+                    const param = btn.dataset.param;
+                    engineParams[idx][param] = btn.dataset.val;
+                    btn.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    if (isPlaying) updateEngineDSP(idx);
+                });
+            });
+
+            document.querySelectorAll('input[type="range"][data-eng]').forEach(inp => {
+                inp.addEventListener('input', () => {
+                    const idx = parseInt(inp.dataset.eng, 10);
+                    const param = inp.dataset.param;
+                    const raw = parseFloat(inp.value);
+                    engineParams[idx][param] = (param === 'robotWet' || param === 'dryWet') ? raw / 100 : raw;
+                    const lbl = document.getElementById(`val-${idx}-${param}`);
+                    if (lbl) lbl.textContent = formatParamVal(param, raw);
+                    if (isPlaying) updateEngineDSP(idx);
+                });
+            });
+        }
+
+        function createEngineGraph(idx) {
+            const p = engineParams[idx];
+            const osc = audioCtx.createOscillator(); osc.type = 'sawtooth';
+            const subOsc = audioCtx.createOscillator(); subOsc.type = 'sine';
+            const subGain = audioCtx.createGain();
+            const harmOsc = audioCtx.createOscillator(); harmOsc.type = 'triangle';
+            const harmGain = audioCtx.createGain();
+
+            const lfo = audioCtx.createOscillator(); lfo.type = p.wave;
+            const lfoGain = audioCtx.createGain();
+
+            const shaper = audioCtx.createWaveShaper();
+            const filter = audioCtx.createBiquadFilter(); filter.Q.value = 6.5;
+
+            const robotDelay = audioCtx.createDelay(0.1); robotDelay.delayTime.value = 0.014;
+            const robotFb = audioCtx.createGain(); robotFb.gain.value = 0.72;
+            const robotWet = audioCtx.createGain();
+
+            const panner = audioCtx.createStereoPanner ? audioCtx.createStereoPanner() : null;
+            const outGain = audioCtx.createGain();
+
+            osc.connect(shaper);
+            subOsc.connect(subGain); subGain.connect(shaper);
+            harmOsc.connect(harmGain); harmGain.connect(shaper);
+
+            shaper.connect(filter);
+            filter.connect(outGain);
+            filter.connect(robotDelay);
+            robotDelay.connect(robotFb); robotFb.connect(robotDelay);
+            robotDelay.connect(robotWet); robotWet.connect(outGain);
+
+            lfo.connect(lfoGain); lfoGain.connect(filter.frequency);
+
+            if (panner) { outGain.connect(panner); panner.connect(masterBus); }
+            else { outGain.connect(masterBus); }
+
+            osc.start(); subOsc.start(); harmOsc.start(); lfo.start();
+            return { osc, subOsc, subGain, harmOsc, harmGain, lfo, lfoGain, shaper, filter, robotWet, panner, outGain };
+        }
+
+        function updateEngineDSP(idx) {
+            const eng = activeEngines[idx];
+            if (!eng || !audioCtx) return;
+            const p = engineParams[idx];
+            const now = audioCtx.currentTime;
+            const rawBase = parseFloat(document.getElementById('base-note').value) || 41.20;
+            const totalSemi = (Number(p.semitone) || 0) + (Number(p.noteOffset) || 0);
+            const octave = Number(p.octave) || 0;
+            const pitchShift = Number(p.pitchShift) || 0;
+            const rootHz = midiNoteOverrideHz || rawBase;
+            const baseFreq = rootHz * Math.pow(2, octave) * Math.pow(2, totalSemi / 12) * Math.pow(2, pitchShift / 1200);
+
+            safeTarget(eng.osc.frequency, baseFreq, now, 0.03);
+            safeTarget(eng.subOsc.frequency, baseFreq * 0.5, now, 0.03);
+            safeTarget(eng.subGain.gain, ((Number(p.addSub) || 0) / 100) * 0.55, now, 0.03);
+            safeTarget(eng.harmOsc.frequency, baseFreq * 2, now, 0.03);
+            safeTarget(eng.harmGain.gain, ((Number(p.addHarmonics) || 0) / 100) * 0.35, now, 0.03);
+
+            eng.lfo.type = p.wave;
+            safeTarget(eng.lfo.frequency, Number(p.freq) || 1, now, 0.03);
+            safeTarget(eng.lfoGain.gain, (Number(p.modFreq) || 0) * 6, now, 0.03);
+
+            eng.shaper.curve = makeDistortionCurve(((Number(p.distortion) || 0) + (Number(p.overdrive) || 0)) * 0.5);
+            eng.filter.type = p.filterType;
+            safeTarget(eng.filter.frequency, Number(p.filterCutoff) || 650, now, 0.03);
+            safeTarget(eng.robotWet.gain, (Number(p.robotWet) || 0) * 0.65, now, 0.03);
+            const vol = Number.isFinite(p.volume) ? p.volume : 0.85;
+            safeTarget(eng.outGain.gain, (Number(p.dryWet) || 0) * vol * 0.50, now, 0.03);
+            if (eng.panner) safeTarget(eng.panner.pan, p.loopType === 'pingpong' ? (idx === 0 ? -0.45 : 0.45) : 0, now, 0.05);
+        }
+
+        function startAudio() {
+            try {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                masterBus = audioCtx.createGain();
+                eqLow = audioCtx.createBiquadFilter(); eqLow.type = 'lowshelf'; eqLow.frequency.value = 120; eqLow.gain.value = parseFloat(document.getElementById('eq-low').value);
+                eqMid = audioCtx.createBiquadFilter(); eqMid.type = 'peaking'; eqMid.frequency.value = 850; eqMid.gain.value = parseFloat(document.getElementById('eq-mid').value);
+                eqHigh = audioCtx.createBiquadFilter(); eqHigh.type = 'highshelf'; eqHigh.frequency.value = 4200; eqHigh.gain.value = parseFloat(document.getElementById('eq-high').value);
+
+                aiGlueComp = audioCtx.createDynamicsCompressor();
+                aiGlueComp.threshold.value = -10; aiGlueComp.knee.value = 6;
+                aiGlueComp.ratio.value = aiGlueEnabled ? 3.5 : 1.0;
+
+                msLowSplit = audioCtx.createBiquadFilter(); msLowSplit.type = 'lowpass'; msLowSplit.frequency.value = 250;
+                msHighSplit = audioCtx.createBiquadFilter(); msHighSplit.type = 'highpass'; msHighSplit.frequency.value = 250;
+                msSideGain = audioCtx.createGain(); msSideGain.gain.value = isStereo ? parseFloat(document.getElementById('ms-width').value) / 100 : 0;
+                msMerger = audioCtx.createGain();
+
+                limiterNode = audioCtx.createDynamicsCompressor();
+                limiterNode.threshold.value = -3.0; limiterNode.knee.value = 0; limiterNode.ratio.value = 20.0;
+                limiterNode.attack.value = 0.002; limiterNode.release.value = 0.05;
+
+                fadeEnvNode = audioCtx.createGain();
+                fadeEnvNode.gain.setValueAtTime(0, audioCtx.currentTime);
+                fadeEnvNode.gain.linearRampToValueAtTime(1, audioCtx.currentTime + 0.05);
+
+                analyser = audioCtx.createAnalyser(); analyser.fftSize = 1024;
+
+                // Master FX: Robot Echo
+                const mRobot = audioCtx.createDelay(0.1); mRobot.delayTime.value = 0.011;
+                const mRobotFb = audioCtx.createGain(); mRobotFb.gain.value = 0.7;
+                masterRobotWetGain = audioCtx.createGain(); masterRobotWetGain.gain.value = masterParams.robotWet;
+                masterBus.connect(mRobot); mRobot.connect(mRobotFb); mRobotFb.connect(mRobot);
+                mRobot.connect(masterRobotWetGain); masterRobotWetGain.connect(eqLow);
+
+                // Master FX: Mutation (Ring-Mod)
+                mutationRingMod = audioCtx.createGain(); mutationRingMod.gain.value = 1;
+                mutationLfo = audioCtx.createOscillator(); mutationLfo.type = 'square'; mutationLfo.frequency.value = 65;
+                mutationLfo.connect(mutationRingMod.gain); mutationLfo.start();
+                mutationWetGain = audioCtx.createGain(); mutationWetGain.gain.value = masterParams.mutation;
+                masterBus.connect(mutationRingMod); mutationRingMod.connect(mutationWetGain); mutationWetGain.connect(eqLow);
+
+                mutationTimer = setInterval(() => {
+                    if (isPlaying && mutationLfo && audioCtx) {
+                        mutationLfo.frequency.setTargetAtTime(40 + Math.random() * 180, audioCtx.currentTime, 0.08);
+                    }
+                }, 260);
+
+                // Master FX: Granular & Odd Harmonics
+                masterGranularWetGain = audioCtx.createGain(); masterGranularWetGain.gain.value = masterParams.granularWet;
+                oddHarmWetGain = audioCtx.createGain(); oddHarmWetGain.gain.value = masterParams.oddHarm;
+                const oddShaper = audioCtx.createWaveShaper(); oddShaper.curve = makeDistortionCurve(85);
+                masterBus.connect(oddShaper); oddShaper.connect(oddHarmWetGain); oddHarmWetGain.connect(eqLow);
+
+                // High-Frequency Long-Decay Reverb (10% wet)
+                highReverbHPF = audioCtx.createBiquadFilter(); highReverbHPF.type = 'highpass'; highReverbHPF.frequency.value = 1800;
+                highReverbNode = audioCtx.createConvolver();
+                const revLen = audioCtx.sampleRate * 2.5;
+                const revBuf = audioCtx.createBuffer(2, revLen, audioCtx.sampleRate);
+                for (let ch = 0; ch < 2; ch++) {
+                    const d = revBuf.getChannelData(ch);
+                    for (let i = 0; i < revLen; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / revLen, 2.8);
+                }
+                highReverbNode.buffer = revBuf;
+                highReverbWetGain = audioCtx.createGain(); highReverbWetGain.gain.value = highReverbEnabled ? 0.10 : 0.0;
+                masterBus.connect(highReverbHPF); highReverbHPF.connect(highReverbNode);
+                highReverbNode.connect(highReverbWetGain); highReverbWetGain.connect(eqHigh);
+
+                reverbModTimer = setInterval(() => {
+                    if (isPlaying && highReverbWetGain && audioCtx) {
+                        const baseWet = highReverbEnabled ? 0.10 : 0.0;
+                        const mod = highReverbEnabled ? (Math.random() - 0.5) * 0.02 : 0;
+                        safeTarget(highReverbWetGain.gain, Math.max(0, baseWet + mod), audioCtx.currentTime, 0.25);
+                    }
+                }, 400);
+
+                // LFO 03 Bass Randomizer Engine with Custom Low-End Optimizer
+                lfo3Osc = audioCtx.createOscillator(); lfo3Osc.type = 'sawtooth';
+                lfo3SubOsc = audioCtx.createOscillator(); lfo3SubOsc.type = 'sine';
+                lfo3SubGain = audioCtx.createGain();
+                lfo3Mod = audioCtx.createOscillator(); lfo3Mod.type = 'triangle';
+                lfo3ModGain = audioCtx.createGain();
+                lfo3Shaper = audioCtx.createWaveShaper();
+                lfo3Filter = audioCtx.createBiquadFilter(); lfo3Filter.type = 'lowpass'; lfo3Filter.Q.value = 5.0;
+                lfo3BassOptLow = audioCtx.createBiquadFilter(); lfo3BassOptLow.type = 'lowshelf'; lfo3BassOptLow.frequency.value = 95;
+                lfo3BassOptMid = audioCtx.createBiquadFilter(); lfo3BassOptMid.type = 'peaking'; lfo3BassOptMid.frequency.value = 320; lfo3BassOptMid.Q.value = 2.0;
+                lfo3OutGain = audioCtx.createGain();
+
+                lfo3Osc.connect(lfo3Shaper);
+                lfo3SubOsc.connect(lfo3SubGain); lfo3SubGain.connect(lfo3Shaper);
+                lfo3Shaper.connect(lfo3Filter);
+                lfo3Mod.connect(lfo3ModGain); lfo3ModGain.connect(lfo3Filter.frequency);
+                lfo3Filter.connect(lfo3BassOptLow);
+                lfo3BassOptLow.connect(lfo3BassOptMid);
+                lfo3BassOptMid.connect(lfo3OutGain);
+                lfo3OutGain.connect(masterBus);
+
+                lfo3Osc.start(); lfo3SubOsc.start(); lfo3Mod.start();
+                updateLfo3DSP();
+
+                // Route Master Chain
+                masterBus.connect(eqLow); eqLow.connect(eqMid); eqMid.connect(eqHigh);
+                eqHigh.connect(aiGlueComp);
+                aiGlueComp.connect(msLowSplit); aiGlueComp.connect(msHighSplit);
+                msLowSplit.connect(msMerger);
+                msHighSplit.connect(msSideGain); msSideGain.connect(msMerger);
+                msMerger.connect(limiterNode);
+                limiterNode.connect(fadeEnvNode);
+                fadeEnvNode.connect(analyser);
+                analyser.connect(audioCtx.destination);
+
+                activeEngines = [createEngineGraph(0), createEngineGraph(1)];
+                updateEngineDSP(0); updateEngineDSP(1);
+                isPlaying = true;
+                document.getElementById('btn-play').textContent = '■ STOP [SPACE]';
+                document.getElementById('btn-play').classList.add('active');
+                document.getElementById('engine-status').textContent = 'ACTIVE // -3.0 DB LIMITER LOCKED';
+                drawScope();
+            } catch (err) {
+                logConsole('AUDIO ERROR: ' + err.message);
+            }
+        }
+
+        function stopAudio() {
+            if (!audioCtx || !isPlaying) return;
+            isPlaying = false;
+            document.getElementById('btn-play').textContent = '► PLAY [SPACE]';
+            document.getElementById('btn-play').classList.remove('active');
+            document.getElementById('engine-status').textContent = 'IDLE // 50MS ZERO-CROSS FADE READY';
+            if (fadeEnvNode) {
+                fadeEnvNode.gain.cancelScheduledValues(audioCtx.currentTime);
+                fadeEnvNode.gain.setValueAtTime(fadeEnvNode.gain.value, audioCtx.currentTime);
+                fadeEnvNode.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.05);
+            }
+            setTimeout(() => {
+                if (mutationTimer) { clearInterval(mutationTimer); mutationTimer = null; }
+                if (reverbModTimer) { clearInterval(reverbModTimer); reverbModTimer = null; }
+                if (scopeRAF) { cancelAnimationFrame(scopeRAF); scopeRAF = null; }
+                if (audioCtx) { audioCtx.close(); audioCtx = null; }
+                activeEngines = [];
+            }, 65);
+        }
+
+        function updateLfo3DSP() {
+            if (!audioCtx || !lfo3Osc) return;
+            const now = audioCtx.currentTime;
+            const rawBase = parseFloat(document.getElementById('base-note').value) || 41.20;
+            const rootHz = midiNoteOverrideHz || rawBase;
+            safeTarget(lfo3Osc.frequency, rootHz, now, 0.03);
+            safeTarget(lfo3SubOsc.frequency, rootHz * 0.5, now, 0.03);
+            safeTarget(lfo3SubGain.gain, (lfo3Params.subBoost / 100) * 0.65, now, 0.03);
+            safeTarget(lfo3Mod.frequency, lfo3Params.freq, now, 0.03);
+            safeTarget(lfo3ModGain.gain, lfo3Params.modFreq * 5, now, 0.03);
+            safeTarget(lfo3Filter.frequency, lfo3Params.cutoff, now, 0.03);
+            lfo3Shaper.curve = makeDistortionCurve(lfo3Params.drive);
+            // Custom Bass Optimizer: tight sub boost + muddy low-mid scoop (320Hz)
+            safeTarget(lfo3BassOptLow.gain, (lfo3Params.bassOpt / 100) * 6.5, now, 0.04);
+            safeTarget(lfo3BassOptMid.gain, -(lfo3Params.bassOpt / 100) * 4.0, now, 0.04);
+            safeTarget(lfo3OutGain.gain, aiLfo3Enabled ? lfo3Params.dryWet * lfo3Params.volume * 0.48 : 0, now, 0.04);
+        }
+
+        function syncLfo3UI() {
+            document.querySelectorAll('.knob-container[data-lfo3-knob]').forEach(el => {
+                const key = el.dataset.lfo3Knob;
+                const min = parseFloat(el.dataset.min), max = parseFloat(el.dataset.max);
+                const val = (key === 'dryWet' || key === 'volume') ? Math.round(lfo3Params[key] * 100) : lfo3Params[key];
+                const norm = Math.max(0, Math.min(1, (val - min) / (max - min)));
+                el.querySelector('.knob-indicator').style.transform = `rotate(${-135 + norm * 270}deg)`;
+                const lbl = document.getElementById(`val-lfo3-${key}`);
+                if (lbl) lbl.textContent = (key === 'freq' || key === 'modFreq' || key === 'cutoff') ? `${val} HZ` : `${val}%`;
+            });
+        }
+
+        function drawScope() {
+            const canvas = document.getElementById('scope');
+            const ctx = canvas.getContext('2d');
+            if (!canvas || !analyser) return;
+            canvas.width = canvas.clientWidth; canvas.height = canvas.clientHeight;
+            const data = new Uint8Array(analyser.frequencyBinCount);
+            const render = () => {
+                if (!isPlaying) return;
+                analyser.getByteTimeDomainData(data);
+                ctx.fillStyle = '#000'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath();
+                const slice = canvas.width / data.length;
+                for (let i = 0; i < data.length; i++) {
+                    const y = (data[i] / 128.0) * (canvas.height / 2);
+                    i === 0 ? ctx.moveTo(0, y) : ctx.lineTo(i * slice, y);
+                }
+                ctx.stroke();
+                scopeRAF = requestAnimationFrame(render);
+            };
+            render();
+        }
+
+        // Transport & Spacebar
+        document.getElementById('btn-play').addEventListener('click', () => isPlaying ? stopAudio() : startAudio());
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT') {
+                e.preventDefault(); isPlaying ? stopAudio() : startAudio();
+            }
+        });
+
+        // Master Note & EQ & Stereo
+        document.getElementById('base-note').addEventListener('change', () => { if (isPlaying) { updateEngineDSP(0); updateEngineDSP(1); updateLfo3DSP(); } });
+        ['low', 'mid', 'high'].forEach(band => {
+            document.getElementById(`eq-${band}`).addEventListener('input', (e) => {
+                const v = parseFloat(e.target.value);
+                if (!Number.isFinite(v)) return;
+                document.getElementById(`val-eq-${band}`).textContent = `${v >= 0 ? '+' : ''}${v.toFixed(1)} DB`;
+                const node = band === 'low' ? eqLow : band === 'mid' ? eqMid : eqHigh;
+                if (node && audioCtx) safeTarget(node.gain, v, audioCtx.currentTime, 0.04);
+            });
+        });
+        document.getElementById('ms-width').addEventListener('input', (e) => {
+            const v = parseFloat(e.target.value);
+            if (!Number.isFinite(v)) return;
+            document.getElementById('val-ms-width').textContent = `${v}%`;
+            if (msSideGain && isStereo && audioCtx) safeTarget(msSideGain.gain, v / 100, audioCtx.currentTime, 0.04);
+        });
+        document.getElementById('btn-mono').addEventListener('click', () => {
+            isStereo = false;
+            document.getElementById('btn-mono').classList.add('active');
+            document.getElementById('btn-stereo').classList.remove('active');
+            if (msSideGain && audioCtx) msSideGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.05);
+        });
+        document.getElementById('btn-stereo').addEventListener('click', () => {
+            isStereo = true;
+            document.getElementById('btn-stereo').classList.add('active');
+            document.getElementById('btn-mono').classList.remove('active');
+            if (msSideGain && audioCtx) msSideGain.gain.setTargetAtTime(parseFloat(document.getElementById('ms-width').value) / 100, audioCtx.currentTime, 0.05);
+        });
+
+        // Master Rotary Knobs
+        document.querySelectorAll('.knob-container[data-master-knob]').forEach(el => {
+            let dragging = false, startY = 0, startVal = 0;
+            const key = el.dataset.masterKnob;
+            el.addEventListener('pointerdown', (e) => {
+                dragging = true; startY = e.clientY; startVal = masterParams[key]; el.setPointerCapture(e.pointerId);
+            });
+            el.addEventListener('pointermove', (e) => {
+                if (!dragging) return;
+                const val = Math.max(0, Math.min(1, startVal + (startY - e.clientY) / 120));
+                masterParams[key] = val;
+                el.querySelector('.knob-indicator').style.transform = `rotate(${-135 + val * 270}deg)`;
+                document.getElementById(`val-master-${key}`).textContent = `${Math.round(val * 100)}%`;
+                if (audioCtx) {
+                    if (key === 'robotWet' && masterRobotWetGain) masterRobotWetGain.gain.setTargetAtTime(val * 0.65, audioCtx.currentTime, 0.04);
+                    if (key === 'oddHarm' && oddHarmWetGain) oddHarmWetGain.gain.setTargetAtTime(val * 0.55, audioCtx.currentTime, 0.04);
+                    if (key === 'mutation' && mutationWetGain) mutationWetGain.gain.setTargetAtTime(val * 0.45, audioCtx.currentTime, 0.04);
+                    if (key === 'macroGrind') {
+                        if (oddHarmWetGain) safeTarget(oddHarmWetGain.gain, Math.min(0.8, (masterParams.oddHarm + val * 0.6)), audioCtx.currentTime, 0.04);
+                        if (eqMid) safeTarget(eqMid.gain, parseFloat(document.getElementById('eq-mid').value) + val * 4, audioCtx.currentTime, 0.04);
+                    }
+                    if (key === 'macroPunch' && eqLow) {
+                        safeTarget(eqLow.gain, parseFloat(document.getElementById('eq-low').value) + (val - 0.5) * 6, audioCtx.currentTime, 0.04);
+                    }
+                }
+            });
+            el.addEventListener('pointerup', () => dragging = false);
+        });
+
+        // LFO 03 Knobs & Controls
+        document.querySelectorAll('.knob-container[data-lfo3-knob]').forEach(el => {
+            let dragging = false, startY = 0, startNorm = 0;
+            const key = el.dataset.lfo3Knob;
+            const min = parseFloat(el.dataset.min), max = parseFloat(el.dataset.max), step = parseFloat(el.dataset.step);
+            el.addEventListener('pointerdown', (e) => {
+                dragging = true; startY = e.clientY;
+                const cur = (key === 'dryWet' || key === 'volume') ? lfo3Params[key] * 100 : lfo3Params[key];
+                startNorm = Math.max(0, Math.min(1, (cur - min) / (max - min)));
+                el.setPointerCapture(e.pointerId);
+            });
+            el.addEventListener('pointermove', (e) => {
+                if (!dragging) return;
+                const norm = Math.max(0, Math.min(1, startNorm + (startY - e.clientY) / 110));
+                const raw = Math.max(min, Math.min(max, Math.round((min + norm * (max - min)) / step) * step));
+                const finalVal = Number(raw.toFixed(2));
+                lfo3Params[key] = (key === 'dryWet' || key === 'volume') ? finalVal / 100 : finalVal;
+                syncLfo3UI();
+                updateLfo3DSP();
+            });
+            el.addEventListener('pointerup', () => dragging = false);
+        });
+
+        document.getElementById('btn-lfo3-toggle').addEventListener('click', (e) => {
+            aiLfo3Enabled = !aiLfo3Enabled;
+            e.target.classList.toggle('active', aiLfo3Enabled);
+            e.target.textContent = `LFO3: ${aiLfo3Enabled ? 'ON' : 'OFF'}`;
+            updateLfo3DSP();
+            logConsole(`LFO ENGINE 03: ${aiLfo3Enabled ? 'ENGAGED' : 'BYPASSED'}`);
+        });
+
+        document.getElementById('btn-lfo3-rand').addEventListener('click', () => {
+            lfo3Params.freq = Number((0.8 + Math.random() * 10).toFixed(1));
+            lfo3Params.modFreq = Math.round(25 + Math.random() * 220);
+            lfo3Params.cutoff = Math.round(180 + Math.random() * 2200);
+            lfo3Params.subBoost = Math.round(35 + Math.random() * 65);
+            lfo3Params.drive = Math.round(15 + Math.random() * 75);
+            lfo3Params.bassOpt = Math.round(40 + Math.random() * 60);
+            lfo3Params.dryWet = Number((0.45 + Math.random() * 0.55).toFixed(2));
+            syncLfo3UI();
+            updateLfo3DSP();
+            logConsole('LFO ENGINE 03 PARAMETERS RANDOMIZED');
+        });
+
+        document.getElementById('btn-lfo3-reset').addEventListener('click', () => {
+            Object.assign(lfo3Params, { dryWet: 0.70, volume: 0.70, freq: 3.4, modFreq: 90, cutoff: 700, subBoost: 50, drive: 35, bassOpt: 60 });
+            syncLfo3UI();
+            updateLfo3DSP();
+            logConsole('LFO ENGINE 03 RESET TO DEFAULT');
+        });
+
+        // AI Toggles & Optimizer
+        document.getElementById('btn-ai-glue').addEventListener('click', (e) => {
+            aiGlueEnabled = !aiGlueEnabled;
+            e.target.classList.toggle('active', aiGlueEnabled);
+            e.target.textContent = `AI GLUE: ${aiGlueEnabled ? 'ON' : 'OFF'}`;
+            if (aiGlueComp && audioCtx) aiGlueComp.ratio.setTargetAtTime(aiGlueEnabled ? 3.5 : 1.0, audioCtx.currentTime, 0.05);
+        });
+        document.getElementById('btn-ai-reverb').addEventListener('click', (e) => {
+            highReverbEnabled = !highReverbEnabled;
+            e.target.classList.toggle('active', highReverbEnabled);
+            e.target.textContent = `HIGH REVERB (10%): ${highReverbEnabled ? 'ON' : 'OFF'}`;
+            if (highReverbWetGain && audioCtx) highReverbWetGain.gain.setTargetAtTime(highReverbEnabled ? 0.10 : 0.0, audioCtx.currentTime, 0.05);
+        });
+        document.getElementById('btn-ai-optimize').addEventListener('click', () => {
+            ['low', 'mid', 'high'].forEach((b, i) => {
+                const v = [3.5, 1.5, 2.5][i];
+                document.getElementById(`eq-${b}`).value = v;
+                document.getElementById(`val-eq-${b}`).textContent = `+${v.toFixed(1)} DB`;
+            });
+            aiGlueEnabled = true;
+            document.getElementById('btn-ai-glue').classList.add('active');
+            document.getElementById('btn-ai-glue').textContent = 'AI GLUE: ON';
+            if (audioCtx && eqLow) {
+                eqLow.gain.setTargetAtTime(3.5, audioCtx.currentTime, 0.05);
+                eqMid.gain.setTargetAtTime(1.5, audioCtx.currentTime, 0.05);
+                eqHigh.gain.setTargetAtTime(2.5, audioCtx.currentTime, 0.05);
+                aiGlueComp.ratio.setTargetAtTime(3.5, audioCtx.currentTime, 0.05);
+            }
+            logConsole('AI OPTIMIZER COMPLETE // LOW-END BOOSTED, GLUE ENGAGED, -3DB LIMIT READY');
+        });
+
+        // Preset Save / Load
+        document.getElementById('btn-save-preset').addEventListener('click', () => {
+            const preset = { bpm: document.getElementById('bpm-input').value, baseNote: document.getElementById('base-note').value, engineParams, masterParams };
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([JSON.stringify(preset, null, 2)], { type: 'application/json' }));
+            a.download = `witheruckus_preset_${Date.now()}.json`; a.click();
+            logConsole('PRESET SAVED TO JSON');
+        });
+        document.getElementById('btn-load-preset').addEventListener('click', () => document.getElementById('preset-file-input').click());
+        document.getElementById('preset-file-input').addEventListener('change', (e) => {
+            const file = e.target.files[0]; if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                try {
+                    const data = JSON.parse(ev.target.result);
+                    if (data.bpm) document.getElementById('bpm-input').value = data.bpm;
+                    if (data.baseNote) document.getElementById('base-note').value = data.baseNote;
+                    if (data.engineParams) data.engineParams.forEach((ep, i) => Object.assign(engineParams[i], ep));
+                    if (data.masterParams) Object.assign(masterParams, data.masterParams);
+                    buildEngineUI();
+                    if (isPlaying) { updateEngineDSP(0); updateEngineDSP(1); }
+                    logConsole(`PRESET LOADED: ${file.name}`);
+                } catch (err) { logConsole('ERROR: INVALID PRESET FILE'); }
+            };
+            reader.readAsText(file);
+        });
+
+        // WAV Export
+        document.getElementById('btn-save-audio').addEventListener('click', async () => {
+            const mode = document.getElementById('export-length').value;
+            const bpm = parseFloat(document.getElementById('bpm-input').value) || 174;
+            const dur = mode === 'oneshot' ? 1.2 : ((60 / bpm) * 4) * parseInt(mode, 10);
+            const sr = 44100;
+            const offCtx = new OfflineAudioContext(2, Math.ceil(sr * dur), sr);
+            const baseFreq = parseFloat(document.getElementById('base-note').value);
+            const lim = offCtx.createDynamicsCompressor(); lim.threshold.value = -3.0; lim.ratio.value = 20.0;
+            lim.connect(offCtx.destination);
+            engineParams.forEach(p => {
+                const f = baseFreq * Math.pow(2, p.octave) * Math.pow(2, (p.semitone + (p.noteOffset || 0)) / 12);
+                const osc = offCtx.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = f;
+                const flt = offCtx.createBiquadFilter(); flt.type = p.filterType; flt.frequency.value = p.filterCutoff; flt.Q.value = 6.5;
+                const lfo = offCtx.createOscillator(); lfo.type = p.wave; lfo.frequency.value = p.freq;
+                const lfoG = offCtx.createGain(); lfoG.gain.value = p.modFreq * 6;
+                lfo.connect(lfoG); lfoG.connect(flt.frequency);
+                const g = offCtx.createGain();
+                g.gain.setValueAtTime(0, 0);
+                g.gain.linearRampToValueAtTime(p.dryWet * 0.45, 0.05);
+                g.gain.setValueAtTime(p.dryWet * 0.45, Math.max(0.06, dur - 0.05));
+                g.gain.linearRampToValueAtTime(0, dur);
+                osc.connect(flt); flt.connect(g); g.connect(lim);
+                osc.start(0); lfo.start(0);
+            });
+            logConsole(`RENDERING ${mode.toUpperCase()} (${dur.toFixed(2)}S)...`);
+            const rendered = await offCtx.startRendering();
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(audioBufferToWav(rendered));
+            a.download = `witheruckus_${mode}_${Date.now()}.wav`; a.click();
+            logConsole(`WAV EXPORT COMPLETE: ${mode.toUpperCase()}`);
+        });
+
+        function audioBufferToWav(buffer) {
+            const numCh = buffer.numberOfChannels, sr = buffer.sampleRate, frames = buffer.length;
+            const dataSize = frames * numCh * 2, buf = new ArrayBuffer(44 + dataSize), view = new DataView(buf);
+            const ws = (o, s) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
+            ws(0, 'RIFF'); view.setUint32(4, 36 + dataSize, true); ws(8, 'WAVE'); ws(12, 'fmt ');
+            view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, numCh, true);
+            view.setUint32(24, sr, true); view.setUint32(28, sr * numCh * 2, true);
+            view.setUint16(32, numCh * 2, true); view.setUint16(34, 16, true); ws(36, 'data'); view.setUint32(40, dataSize, true);
+            let off = 44;
+            for (let i = 0; i < frames; i++) {
+                for (let ch = 0; ch < numCh; ch++) {
+                    const s = Math.max(-1, Math.min(1, buffer.getChannelData(ch)[i]));
+                    view.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7FFF, true); off += 2;
+                }
+            }
+            return new Blob([buf], { type: 'audio/wav' });
+        }
+
+        // MIDI Piano Roll & WebMIDI USB-MIDI Keyboard Support
+        function midiNoteToFreq(note) {
+            return 440 * Math.pow(2, (note - 69) / 12);
+        }
+
+        function setPianoKeyVisual(note, active) {
+            const el = document.querySelector(`.piano-key[data-note="${note}"]`);
+            if (el) el.classList.toggle('active', active);
+        }
+
+        function triggerMidiNoteOn(note, velocity = 100) {
+            if (velocity === 0) return triggerMidiNoteOff(note);
+            midiActiveNotes.add(note);
+            midiNoteOverrideHz = midiNoteToFreq(note);
+            setPianoKeyVisual(note, true);
+            document.getElementById('midi-status').textContent = `MIDI NOTE: ${note} (${midiNoteOverrideHz.toFixed(1)} HZ)`;
+            if (!isPlaying) startAudio();
+            else { updateEngineDSP(0); updateEngineDSP(1); updateLfo3DSP(); }
+        }
+
+        function triggerMidiNoteOff(note) {
+            midiActiveNotes.delete(note);
+            setPianoKeyVisual(note, false);
+            if (midiActiveNotes.size === 0) {
+                midiNoteOverrideHz = null;
+                document.getElementById('midi-status').textContent = 'MIDI: GATE RELEASED';
+                if (isPlaying) { updateEngineDSP(0); updateEngineDSP(1); updateLfo3DSP(); }
+            } else {
+                const lastNote = Array.from(midiActiveNotes).pop();
+                midiNoteOverrideHz = midiNoteToFreq(lastNote);
+                if (isPlaying) { updateEngineDSP(0); updateEngineDSP(1); updateLfo3DSP(); }
+            }
+        }
+
+        function buildPianoRoll() {
+            const roll = document.getElementById('midi-pianoroll');
+            if (!roll) return;
+            const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+            const startNote = 28; // E1
+            roll.innerHTML = '';
+            for (let i = 0; i < 16; i++) {
+                const note = startNote + i;
+                const name = noteNames[note % 12] + (Math.floor(note / 12) - 1);
+                const isBlack = name.includes('#');
+                const key = document.createElement('button');
+                key.type = 'button';
+                key.className = `piano-key ${isBlack ? 'black' : ''}`;
+                key.dataset.note = note;
+                key.textContent = name;
+                key.addEventListener('pointerdown', (e) => { e.preventDefault(); key.setPointerCapture(e.pointerId); triggerMidiNoteOn(note, 110); });
+                key.addEventListener('pointerup', () => triggerMidiNoteOff(note));
+                key.addEventListener('pointercancel', () => triggerMidiNoteOff(note));
+                roll.appendChild(key);
+            }
+        }
+
+        function refreshMidiInputs() {
+            const sel = document.getElementById('midi-device-select');
+            if (!midiAccess || !sel) return;
+            const current = sel.value;
+            sel.innerHTML = '<option value="">USB-MIDI: ALL INPUTS</option>';
+            midiAccess.inputs.forEach((input) => {
+                const opt = document.createElement('option');
+                opt.value = input.id;
+                opt.textContent = input.name || input.id;
+                sel.appendChild(opt);
+                input.onmidimessage = (msg) => {
+                    if (sel.value && sel.value !== input.id) return;
+                    const [status, data1, data2 = 0] = msg.data;
+                    const cmd = status & 0xf0;
+                    if (cmd === 0x90 && data2 > 0) triggerMidiNoteOn(data1, data2);
+                    else if (cmd === 0x80 || (cmd === 0x90 && data2 === 0)) triggerMidiNoteOff(data1);
+                    else if (cmd === 0xb0 && (data1 === 120 || data1 === 123)) {
+                        Array.from(midiActiveNotes).forEach(triggerMidiNoteOff);
+                    }
+                };
+            });
+            if (current) sel.value = current;
+        }
+
+        async function connectWebMidi() {
+            if (!navigator.requestMIDIAccess) {
+                logConsole('WEB-MIDI NOT SUPPORTED IN THIS BROWSER // USE PIANO ROLL');
+                return;
+            }
+            try {
+                midiAccess = await navigator.requestMIDIAccess();
+                midiAccess.onstatechange = refreshMidiInputs;
+                refreshMidiInputs();
+                document.getElementById('midi-status').textContent = `MIDI: ${midiAccess.inputs.size} DEVICE(S)`;
+                logConsole(`USB-MIDI CONNECTED (${midiAccess.inputs.size} INPUTS)`);
+            } catch (err) {
+                logConsole('MIDI ACCESS DENIED: ' + err.message);
+            }
+        }
+
+        document.getElementById('btn-midi-connect').addEventListener('click', connectWebMidi);
+        document.getElementById('btn-midi-panic').addEventListener('click', () => {
+            Array.from(midiActiveNotes).forEach(triggerMidiNoteOff);
+            midiNoteOverrideHz = null;
+            document.getElementById('midi-status').textContent = 'MIDI: ALL NOTES OFF';
+        });
+
+        window.addEventListener('resize', generateBarbwire);
+        buildPianoRoll();
+        buildEngineUI();
+    </script>
+</body>
+</html>
