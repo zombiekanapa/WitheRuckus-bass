@@ -14,9 +14,8 @@ by Gemini & zombie
 
 more DSP tools incoming, stay tuned!
 
-"https://linktr.ee/zombiekanapa"
-
-____________________________________
+https://linktr.ee/zombiekanapa
+______________________________
 
 ZOMBIE-DEMO.AI.STUDIO
 
